@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PC Remote Power</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f0f11;
+      color: #f4f4f6;
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .card {
+      width: 100%;
+      max-width: 380px;
+      background: #1a1a1f;
+      border: 1px solid #2b2b33;
+      border-radius: 16px;
+      padding: 26px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+      text-align: center;
+    }
+    h2 {
+      margin: 0 0 8px;
+      font-size: 1.35rem;
+    }
+    .sub {
+      color: #9a9aa6;
+      font-size: 0.85rem;
+      margin-bottom: 20px;
+      word-break: break-all;
+    }
+    input {
+      width: 100%;
+      padding: 13px 14px;
+      margin: 8px 0;
+      border-radius: 10px;
+      border: 1px solid #32323c;
+      background: #121216;
+      color: #ffffff;
+      font-size: 1rem;
+    }
+    input:focus {
+      outline: none;
+      border-color: #00e676;
+    }
+    button {
+      width: 100%;
+      padding: 14px;
+      margin-top: 12px;
+      border: none;
+      border-radius: 10px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.08s;
+    }
+    button:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .btn-login {
+      background: #00e676;
+      color: #09120d;
+    }
+    .btn-power {
+      background: #00e676;
+      color: #09120d;
+      padding: 18px 14px;
+      font-size: 1.05rem;
+    }
+    .btn-force {
+      background: #ff3b30;
+      color: #ffffff;
+      padding: 18px 14px;
+      font-size: 1.05rem;
+      margin-top: 14px;
+    }
+    .btn-logout {
+      background: #2a2a32;
+      color: #d0d0d8;
+      margin-top: 26px;
+      padding: 12px;
+      font-size: 0.95rem;
+    }
+    .status-box {
+      margin-top: 18px;
+      padding: 12px;
+      border-radius: 10px;
+      background: #121216;
+      border: 1px solid #282830;
+      font-size: 0.9rem;
+      color: #b4b4c0;
+      min-height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .error {
+      color: #ff5252;
+      font-size: 0.88rem;
+      margin-top: 12px;
+      min-height: 1.2em;
+    }
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <!-- LOGIN PAGE -->
+  <div class="card" id="loginView">
+    <h2>PC Remote Control</h2>
+    <div class="sub">Sign in with your controller account</div>
+    <form id="loginForm">
+      <input type="email" id="emailInput" value="control@esp32.local" placeholder="Email" autocomplete="email" required />
+      <input type="password" id="passwordInput" placeholder="Password" autocomplete="current-password" required />
+      <button type="submit" class="btn-login" id="loginBtn">Log In</button>
+    </form>
+    <div class="error" id="loginError"></div>
+  </div>
+
+  <!-- CONTROL PAGE -->
+  <div class="card hidden" id="controlView">
+    <h2>PC Power Control</h2>
+    <div class="sub" id="accountLabel"></div>
+
+    <button type="button" class="btn-power" id="powerOnBtn">
+      Power On (0.4s Pulse)
+    </button>
+
+    <button type="button" class="btn-force" id="forceOffBtn">
+      Force Shutdown (6.5s Hold)
+    </button>
+
+    <div class="status-box" id="statusBox">Ready</div>
+
+    <button type="button" class="btn-logout" id="logoutBtn">Log Out</button>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
+    import {
+      getAuth,
+      signInWithEmailAndPassword,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+    import {
+      getDatabase,
+      ref,
+      set
+    } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyAlHedr9Y2NQTgcH3mNLEG63LRFRnUE3N0",
+      authDomain: "pc-control-1e535.firebaseapp.com",
+      databaseURL: "https://pc-control-1e535-default-rtdb.europe-west1.firebasedatabase.app",
+      projectId: "pc-control-1e535",
+      storageBucket: "pc-control-1e535.firebasestorage.app",
+      messagingSenderId: "219135993310",
+      appId: "1:219135993310:web:3a229ee1a4174918fe694f",
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getDatabase(app);
+    const cmdRef = ref(db, "devices/esp32_c3/cmd");
+
+    const loginView = document.getElementById("loginView");
+    const controlView = document.getElementById("controlView");
+    const loginForm = document.getElementById("loginForm");
+    const emailInput = document.getElementById("emailInput");
+    const passwordInput = document.getElementById("passwordInput");
+    const loginBtn = document.getElementById("loginBtn");
+    const loginError = document.getElementById("loginError");
+    const accountLabel = document.getElementById("accountLabel");
+    const powerOnBtn = document.getElementById("powerOnBtn");
+    const forceOffBtn = document.getElementById("forceOffBtn");
+    const statusBox = document.getElementById("statusBox");
+    const logoutBtn = document.getElementById("logoutBtn");
+
+    let busy = false;
+
+    function setButtonsDisabled(disabled) {
+      busy = disabled;
+      powerOnBtn.disabled = disabled;
+      forceOffBtn.disabled = disabled;
+    }
+
+    async function sendCommand(action, holdSeconds, label) {
+      if (busy) return;
+      setButtonsDisabled(true);
+      statusBox.textContent = `Sending ${label}...`;
+
+      try {
+        await set(cmdRef, {
+          action: action,
+          id: Date.now()
+        });
+
+        let remaining = holdSeconds;
+        statusBox.textContent = `${label} triggered (${remaining.toFixed(1)}s)...`;
+
+        const timer = setInterval(() => {
+          remaining = Math.max(0, remaining - 0.5);
+          if (remaining > 0) {
+            statusBox.textContent = `Holding switch (${remaining.toFixed(1)}s left)...`;
+          } else {
+            clearInterval(timer);
+            statusBox.textContent = `${label} complete.`;
+            setButtonsDisabled(false);
+          }
+        }, 500);
+      } catch (err) {
+        statusBox.textContent = "Command failed (permission denied or offline).";
+        setButtonsDisabled(false);
+      }
+    }
+
+    loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      loginError.textContent = "";
+      loginBtn.disabled = true;
+
+      try {
+        await signInWithEmailAndPassword(auth, emailInput.value.trim(), passwordInput.value);
+        passwordInput.value = "";
+      } catch (err) {
+        loginError.textContent = "Invalid email or password.";
+      } finally {
+        loginBtn.disabled = false;
+      }
+    });
+
+    powerOnBtn.addEventListener("click", () => {
+      sendCommand("power_on", 1.5, "Power On pulse");
+    });
+
+    forceOffBtn.addEventListener("click", () => {
+      if (!confirm("Force shutdown cuts power immediately without saving work. Continue?")) {
+        return;
+      }
+      sendCommand("force_off", 7.5, "Force Shutdown hold");
+    });
+
+    logoutBtn.addEventListener("click", async () => {
+      await signOut(auth);
+    });
+
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        loginView.classList.add("hidden");
+        controlView.classList.remove("hidden");
+        accountLabel.textContent = `Signed in as ${user.email}`;
+        statusBox.textContent = "Ready";
+        setButtonsDisabled(false);
+      } else {
+        controlView.classList.add("hidden");
+        loginView.classList.remove("hidden");
+      }
+    });
+  </script>
+</body>
+</html>
